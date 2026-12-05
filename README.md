@@ -1,60 +1,99 @@
-# Spotify Cava Sync
+<div align="center">
+  <img src="assets/banner.png" alt="Spotify Cava Sync — match Cava colors to Spotify artwork" width="100%">
+  <p><strong>Your currently playing album art, turned into a live Cava gradient.</strong></p>
+  <p>Small · automatic · no Spotify API key</p>
+  <p><a href="#install">Install</a> · <a href="#screenshots">Screenshots</a> · <a href="#troubleshooting">Troubleshooting</a></p>
+</div>
 
-Spotify Cava Sync automatically colors Cava's gradient from the artwork of the currently playing Spotify track. It reads Spotify's local MPRIS metadata through `playerctl`, extracts a small cover palette with ImageMagick, and updates Cava's configuration. It needs no Spotify API key.
+Spotify Cava Sync reads the current Spotify artwork from Linux's MPRIS player metadata, builds a smooth eight-color palette, and updates Cava for you. It runs quietly in the background and keeps the last palette when Spotify is paused.
 
-## Requirements
+## Screenshots
 
-- Linux with a systemd user session
-- Spotify desktop with MPRIS metadata
-- Cava
-- `playerctl`
-- ImageMagick 7 (`magick` command)
-- Python 3 and Bash
+<div align="center">
+  <table>
+    <tr>
+      <td width="50%"><img src="assets/screenshots/01-blue-palette.png" alt="Cava gradient matched to blue Spotify artwork"><br><sub>Cool blue artwork</sub></td>
+      <td width="50%"><img src="assets/screenshots/02-warm-palette.png" alt="Cava gradient matched to warm Spotify artwork"><br><sub>Warm artwork</sub></td>
+    </tr>
+    <tr>
+      <td width="50%"><img src="assets/screenshots/03-gold-palette.png" alt="Cava gradient matched to gold Spotify artwork"><br><sub>Gold artwork</sub></td>
+      <td width="50%"><img src="assets/screenshots/04-rose-palette.png" alt="Cava gradient matched to rose Spotify artwork"><br><sub>Rose artwork</sub></td>
+    </tr>
+  </table>
+</div>
 
 ## Install
 
-Install the requirements with your Linux distribution's package manager, then run:
+### CachyOS or Arch Linux
 
-```bash
-./install.sh
-```
+1. Install the requirements:
 
-The installer checks that Cava has `gradient_color_1` through `gradient_color_8` and a `theme` setting. Before replacing files, it saves copies in `~/.local/state/spotify-cava-sync/backups/`. It installs and starts a systemd user service that checks for Spotify artwork every three seconds.
+   ```bash
+   sudo pacman -S --needed cava playerctl imagemagick python github-cli git
+   ```
 
-For Cava to pick up changes without restarting, enable live configuration in `~/.config/cava/config`:
+2. Sign in to GitHub CLI if needed, then clone and install:
 
-```ini
-live_config = 1
-```
+   ```bash
+   gh auth login -h github.com
+   gh repo clone anasody/spotify-cava-sync
+   cd spotify-cava-sync
+   ./install.sh
+   ```
 
-If your config is elsewhere, use `$XDG_CONFIG_HOME/cava/config`. Restart Cava after changing this setting.
+   Skip the sign-in command if `gh auth status` already shows your account. The project is private while it is being reviewed, so GitHub access is needed to clone it.
 
-## Check status and logs
+If this is your first time using Cava, launch `cava` once and quit it so it creates its config. Then run the installer. Arch packages for [Cava](https://archlinux.org/packages/extra/x86_64/cava/), [playerctl](https://archlinux.org/packages/extra/x86_64/playerctl/), and [ImageMagick](https://archlinux.org/packages/extra/x86_64/imagemagick/) are available in the official repositories.
+
+The installer checks your Cava config, backs it up, enables Cava's live config reload, installs the background user service, and starts it. You do not need `sudo` for the installer itself. Your backup is saved under `~/.local/state/spotify-cava-sync/backups/`.
+
+### Other Linux distributions
+
+Install Cava, `playerctl`, ImageMagick, Python 3, and systemd using your distribution's package manager, then run the same `gh repo clone` and `./install.sh` steps. The color picker accepts either ImageMagick 7's `magick` command or ImageMagick 6's `convert` command.
+
+## Check that it is running
+
+Start Spotify and play a track, then check the service:
 
 ```bash
 systemctl --user status spotify-cava-sync.service
+```
+
+Watch updates and errors:
+
+```bash
 tail -f "${XDG_CACHE_HOME:-$HOME/.cache}/spotify-theme/sync.log"
 ```
 
-To apply the currently playing cover once:
+To apply the current cover once without waiting for the background service:
 
 ```bash
 ~/.local/bin/spotify-cava-sync.py --once
 ```
 
-## How it works
+## Troubleshooting
 
-The script reads the Spotify artwork URL from MPRIS, downloads the cover when needed, and uses ImageMagick to reduce it to a compact palette. It filters out tiny color specks and near-gray image noise, then builds an eight-stop gradient from the strongest distinct hues. While Spotify is paused, it keeps the last track's colors.
-
-The cover cache, state, and log are stored under `${XDG_CACHE_HOME:-$HOME/.cache}/spotify-theme/`. The service only edits Cava's gradient colors and its named theme setting.
+- **No colors change:** make sure Spotify is playing and appears in `playerctl -l`.
+- **The service will not start:** check `systemctl --user status spotify-cava-sync.service` and the sync log above.
+- **Cava does not refresh:** confirm `live-config = 1` is in the `[general]` section of your Cava config. The installer sets it automatically.
+- **A Cava setting is missing:** the config needs `gradient_color_1` through `gradient_color_8` and a `theme` setting. The installer reports which setting it cannot find.
+- **Artwork download fails:** check the sync log and make sure Spotify can load the album artwork.
 
 ## Uninstall
+
+From the cloned project folder, run:
 
 ```bash
 ./uninstall.sh
 ```
 
-Uninstall stops and removes the service and script. Cava keeps the last applied colors. To restore your previous Cava configuration, copy `config` from the newest backup directory to its original location.
+This stops and removes the sync service and script. Cava keeps the last colors. To restore your previous Cava config, copy `config` from the newest directory under `~/.local/state/spotify-cava-sync/backups/` to `~/.config/cava/config` (or `$XDG_CONFIG_HOME/cava/config`).
+
+## What it does
+
+Every few seconds, the service reads Spotify's artwork URL through `playerctl`. ImageMagick reduces the cover to a small color palette; the script ignores tiny color specks and near-gray JPEG noise, then builds an eight-stop gradient from the strongest distinct hues. The gradient is written into Cava's config, which Cava reloads automatically.
+
+Artwork, state, and logs stay in your local cache at `~/.cache/spotify-theme/` (or `$XDG_CACHE_HOME/spotify-theme/`). Spotify account credentials are not used or stored.
 
 ## License
 

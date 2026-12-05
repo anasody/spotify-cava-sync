@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -88,9 +89,12 @@ def fetch_art(art_url: str) -> Path:
 def palette(image: Path) -> list[str]:
     # Quantize first, following the median-cut palette approach used by Color Thief.
     # This avoids magnifying JPEG noise into a fake, fully-saturated hue.
+    image_tool = shutil.which("magick") or shutil.which("convert")
+    if image_tool is None:
+        raise FileNotFoundError("ImageMagick was not found (need magick or convert)")
     histogram = subprocess.run(
         [
-            "magick", str(image), "-resize", "64x64!", "-alpha", "remove",
+            image_tool, str(image), "-resize", "64x64!", "-alpha", "remove",
             "-colors", "24", "-depth", "8", "-format", "%c", "histogram:info:-",
         ],
         capture_output=True,
